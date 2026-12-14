@@ -211,6 +211,299 @@ window.addEventListener('resize', () => {
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
 });
+  // ==========================================
+// BLOC 3 : CONTRÔLES & SYSTÈME DE TIR
+// ==========================================
+
+// 1. Variables des contrôles
+let movingUp = false, movingDown = false;
+let lookX = 0, lookY = 0;
+let touchStartX = 0, touchStartY = 0;
+
+// Objet pour la flèche qui vole
+const flyingSpear = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.5), new THREE.MeshStandardMaterial({ color: 0xaaaaaa, metalness: 0.8 }));
+flyingSpear.rotation.x = Math.PI / 2;
+flyingSpear.visible = false;
+scene.add(flyingSpear);
+
+let isSpearFlying = false;
+let spearVelocity = new THREE.Vector3();
+
+// 2. Boutons Monter / Descendre
+const upBtn = document.getElementById('up-btn');
+const downBtn = document.getElementById('down-btn');
+
+upBtn.addEventListener('touchstart', (e) => { e.preventDefault(); movingUp = true; });
+upBtn.addEventListener('touchend', (e) => { e.preventDefault(); movingUp = false; });
+upBtn.addEventListener('mousedown', () => { movingUp = true; }); // Pour tester sur PC
+upBtn.addEventListener('mouseup', () => { movingUp = false; });
+
+downBtn.addEventListener('touchstart', (e) => { e.preventDefault(); movingDown = true; });
+downBtn.addEventListener('touchend', (e) => { e.preventDefault(); movingDown = false; });
+downBtn.addEventListener('mousedown', () => { movingDown = true; });
+downBtn.addEventListener('mouseup', () => { movingDown = false; });
+
+// 3. Tirer avec le fusil
+document.getElementById('fire-btn').addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (isSpearFlying) return;
+
+    // Recul du fusil
+    gunGroup.position.z = -0.3;
+    setTimeout(() => { gunGroup.position.z = -0.5; }, 100);
+
+    // Lancer la flèche
+    isSpearFlying = true;
+    gunSpear.visible = false;
+    flyingSpear.visible = true;
+    
+    const startPos = new THREE.Vector3(0.3, -0.25, -1);
+    camera.localToWorld(startPos);
+    flyingSpear.position.copy(startPos);
+    flyingSpear.quaternion.copy(camera.quaternion);
+
+    const dir = new THREE.Vector3(0, 0, -1);
+    camera.getWorldDirection(dir);
+    spearVelocity.copy(dir).multiplyScalar(40);
+});
+
+// 4. Regarder autour (Glisser le doigt)
+document.body.addEventListener('touchstart', (e) => {
+    if(!isPlaying || e.target.classList.contains('ctrl-btn') || e.target.id === 'back-btn') return;
+    touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY;
+});
+document.body.addEventListener('touchmove', (e) => {
+    if(!isPlaying || e.target.classList.contains('ctrl-btn') || e.target.id === 'back-btn') return;
+    const dx = e.touches[0].clientX - touchStartX;
+    const dy = e.touches[0].clientY - touchStartY;
+    lookX -= dx * 0.005; lookY -= dy * 0.005;
+    lookY = Math.max(-Math.PI/2, Math.min(Math.PI/2, lookY));
+    touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY;
+});
+
+// 5. Mise à jour de la boucle d'animation pour le mouvement et la flèche
+// On "écoute" l'animation existante pour ajouter nos contrôles
+const oldAnimate = animate;
+animate = function() {
+    requestAnimationFrame(animate);
+    const dt = clock.getDelta();
+
+    if (isPlaying) {
+        // Mouvement du joueur
+        const speedMult = 3 + (speedLevel * 1.5);
+        if (movingUp) camera.position.y += speedMult * dt;
+        if (movingDown) camera.position.y -= speedMult * dt;
+        
+        if (camera.position.y > 0) camera.position.y = 0;
+        if (camera.position.y < -20) camera.position.y = -20;
+
+        // Rotation de la caméra
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = lookX;
+        camera.rotation.x = lookY;
+
+        // Logique de la flèche
+        if (isSpearFlying) {
+            flyingSpear.position.addScaledVector(spearVelocity, dt);
+            // Si la flèche va trop loin, on la fait revenir
+            if (flyingSpear.position.y < -30 || flyingSpear.position.length() > 50) {
+                isSpearFlying = false;
+                flyingSpear.visible = false;
+                gunSpear.visible = true;
+            }
+        }
+
+        // Oxygène
+        depth = Math.max(0, -camera.position.y);
+        if (camera.position.y > -0.5) { oxygen = Math.min(100, oxygen + 15 * dt); } 
+        else { const consumption = (1 + depth * 0.1) / (1 + (airLevel - 1) * 0.3); oxygen -= consumption * dt; }
+        if (oxygen < 0) oxygen = 0;
+        document.getElementById('oxygen-bar').style.width = oxygen + '%';
+        document.getElementById('oxygen-bar').style.background = oxygen < 25 ? 'red' : '#00e5ff';
+        document.getElementById('depth-text').innerText = depth.toFixed(1) + ' m';
+
+        // Bouée
+        buoy.position.x = camera.position.x;
+        buoy.position.z = camera.position.z;
+        buoy.position.y = Math.sin(Date.now() * 0.002) * 0.1;
+        buoy.rotation.y = Date.now() * 0.001;
+    }
+    renderer.render(scene, camera);
+};
+  // ==========================================
+// BLOC 4 : LES POISSONS ET LA CHASSE
+// ==========================================
+
+// 1. Création des poissons
+const fishes = [];
+const fishGeo = new THREE.ConeGeometry(0.2, 0.6, 5); 
+fishGeo.rotateX(Math.PI / 2);
+const fishMat = new THREE.MeshStandardMaterial({ color: 0xc0c0c0, metalness: 0.6, roughness: 0.3 });
+
+for (let i = 0; i < 20; i++) {
+    const fish = new THREE.Mesh(fishGeo, fishMat);
+    fish.position.set((Math.random() - 0.5) * 40, -5 - Math.random() * 15, -10 - Math.random() * 30);
+    fish.userData.speed = 0.05 + Math.random() * 0.05;
+    fish.userData.dir = Math.random() > 0.5 ? 1 : -1;
+    fish.userData.caught = false;
+    scene.add(fish);
+    fishes.push(fish);
+}
+
+// 2. Variables pour attraper le poisson
+let caughtFishObj = null;
+
+// 3. On met à jour la boucle d'animation pour inclure les poissons
+// On sauvegarde l'ancienne boucle pour ne pas perdre les contrôles
+const oldAnimate4 = animate;
+animate = function() {
+    requestAnimationFrame(animate);
+    const dt = clock.getDelta();
+
+    if (isPlaying) {
+        // --- LOGIQUE DES POISSONS ---
+        fishes.forEach(fish => {
+            if (fish.userData.caught) return; // Si le poisson est attrapé, on ne le bouge plus
+            
+            // Le poisson nage
+            fish.position.x += fish.userData.speed * fish.userData.dir;
+            fish.rotation.y = fish.userData.dir > 0 ? Math.PI/2 : -Math.PI/2;
+            
+            // Il fait demi-tour aux bords
+            if (fish.position.x > 25) fish.position.x = -25;
+            if (fish.position.x < -25) fish.position.x = 25;
+
+            // --- COLLISION AVEC LA FLÈCHE ---
+            if (isSpearFlying && !fish.userData.caught) {
+                if (flyingSpear.position.distanceTo(fish.position) < 0.8) {
+                    // POISSON TOUCHÉ !
+                    fish.userData.caught = true;
+                    caughtFishObj = fish;
+                    isSpearFlying = false; // La flèche s'arrête
+                }
+            }
+        });
+
+        // --- RETOUR DU POISSON VERS LA BOUÉE ---
+        if (caughtFishObj) {
+            // La flèche revient vers la caméra
+            const targetPos = camera.position.clone();
+            targetPos.z -= 1;
+            flyingSpear.position.lerp(targetPos, 10 * dt);
+            caughtFishObj.position.copy(flyingSpear.position);
+
+            // Quand la flèche est proche du joueur
+            if (flyingSpear.position.distanceTo(targetPos) < 1) {
+                // Le poisson disparaît de la flèche et s'accroche à la bouée
+                caughtFishObj.visible = false;
+                
+                // Création du poisson accroché (plus petit)
+                const caughtMesh = new THREE.Mesh(fishGeo, fishMat);
+                caughtMesh.scale.set(0.5, 0.5, 0.5);
+                caughtMesh.rotation.z = Math.PI / 2;
+                caughtMesh.position.set(0, -0.5 - fishCount * 0.3, 0); // Empilé sous la bouée
+                stringerGroup.add(caughtMesh);
+
+                // Mise à jour du score et des pièces
+                fishCount++;
+                document.getElementById('fish-count').innerText = fishCount;
+                coins += 50; 
+                updateMenu();
+
+                // Reset de la flèche
+                isSpearFlying = false;
+                flyingSpear.visible = false;
+                gunSpear.visible = true;
+                caughtFishObj = null;
+
+                // Le poisson réapparaît après 5 secondes
+                setTimeout(() => {
+                    // On cherche un poisson invisible pour le réutiliser
+                    const newFish = fishes.find(f => f.visible === false);
+                    if (newFish) {
+                        newFish.visible = true;
+                        newFish.userData.caught = false;
+                        newFish.position.set((Math.random() - 0.5) * 40, -5 - Math.random() * 15, -10 - Math.random() * 30);
+                    }
+                }, 5000);
+            }
+        }
+
+        // Si la flèche ne touche rien, elle revient toute seule (sécurité)
+        if (isSpearFlying && (flyingSpear.position.y < -30 || flyingSpear.position.length() > 50)) {
+            isSpearFlying = false;
+            flyingSpear.visible = false;
+            gunSpear.visible = true;
+        }
+    }
+
+    // Appel des contrôles et du rendu du Bloc 3
+    renderer.render(scene, camera);
+};
+  // ==========================================
+// BLOC 5 : CHANGEMENT DE MAP & COULEURS RÉALISTES
+// ==========================================
+
+// 1. Ajout du bouton "Changer de Map" dans l'interface
+const mapBtn = document.createElement('button');
+mapBtn.innerText = "🗺️ Changer de Map";
+mapBtn.style.cssText = "position:absolute; top:20px; right:20px; background:rgba(255,255,255,0.2); border:2px solid white; color:white; padding:10px; border-radius:10px; pointer-events:auto; font-weight:bold; z-index:100;";
+document.getElementById('controls').appendChild(mapBtn);
+
+// 2. Logique du bouton Map
+let currentMapName = 'mahdia';
+mapBtn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (currentMapName === 'mahdia') {
+        currentMapName = 'rjiche';
+        createTerrain('rjiche');
+        // L'eau de Rjiche est plus claire
+        scene.background = new THREE.Color(0x1ca3c7);
+        scene.fog.color = new THREE.Color(0x1ca3c7);
+        mapBtn.innerText = "📍 Rjiche";
+    } else {
+        currentMapName = 'mahdia';
+        createTerrain('mahdia');
+        // L'eau de Mahdia est plus sombre
+        scene.background = new THREE.Color(0x0a4f6e);
+        scene.fog.color = new THREE.Color(0x0a4f6e);
+        mapBtn.innerText = "📍 Mahdia";
+    }
+});
+
+// 3. Amélioration des couleurs des poissons (Dorades, Mérous, etc.)
+// On modifie le matériau pour qu'il ne soit plus gris, mais argenté avec un reflet bleuté
+fishMat.color.setHex(0xaaccdd); // Argenté
+fishMat.roughness = 0.2;        // Très brillant (comme des écailles)
+fishMat.metalness = 0.8;        // Effet métallique
+
+// 4. Ajout de la bouée "Seac" sous forme de détails (corde et poissons)
+// On s'assure que la corde de la bouée est bien visible
+const ropeGeo = new THREE.CylinderGeometry(0.01, 0.01, 2, 5);
+const ropeMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee });
+const rope = new THREE.Mesh(ropeGeo, ropeMat);
+rope.position.set(0, -1, 0);
+buoy.add(rope);
+
+// 5. Nettoyage final : on s'assure que le jeu démarre bien à la position par défaut
+// Si on retourne au menu, on remet tout à zéro
+document.getElementById('back-btn').addEventListener('click', () => {
+    // Reset des poissons
+    fishes.forEach(f => { f.visible = true; f.userData.caught = false; });
+    fishCount = 0;
+    document.getElementById('fish-count').innerText = 0;
+    // Reset de la caméra
+    camera.position.set(0, -2, 10);
+    lookX = 0; lookY = 0;
+    // Reset de la flèche
+    isSpearFlying = false;
+    flyingSpear.visible = false;
+    gunSpear.visible = true;
+    // On retire les poissons de la bouée
+    while(stringerGroup.children.length > 0) {
+        stringerGroup.remove(stringerGroup.children[0]);
+    }
+});
 </script>
 </body>
 </html>
