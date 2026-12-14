@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Chasse Sous-Marine Tunisie</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; touch-action: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  
+  /* LE MENU PRINCIPAL (Fond avec le logo) */
+  #menu {
+    position: fixed; inset: 0;
+    background: rgba(2, 24, 39, 0.85); /* Fond sombre transparent */
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 10; color: white; text-align: center; padding: 20px;
+  }
+  #menu h1 { font-size: 28px; margin-bottom: 10px; color: #ffd34a; }
+  #menu p { font-size: 16px; margin-bottom: 30px; max-width: 300px; }
+  .btn {
+    padding: 15px 40px; font-size: 20px; font-weight: bold;
+    border-radius: 15px; border: none; background: #1fb6d8; color: #022;
+    cursor: pointer; box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+  }
+  .btn:active { transform: scale(0.95); }
+
+  /* LES BOUTONS DU JEU (Tactile) */
+  #controls { position: fixed; inset: 0; display: none; pointer-events: none; }
+  .ctrl-btn {
+    position: absolute; border-radius: 50%;
+    background: rgba(255,255,255,0.2); border: 2px solid rgba(255,255,255,0.5);
+    color: white; font-size: 30px; display: flex; align-items: center; justify-content: center;
+    pointer-events: auto; user-select: none;
+  }
+  #fire-btn { bottom: 40px; right: 40px; width: 90px; height: 90px; background: rgba(255, 70, 50, 0.5); }
+  #up-btn { bottom: 150px; right: 55px; width: 60px; height: 60px; }
+  #down-btn { bottom: 150px; right: 130px; width: 60px; height: 60px; }
+</style>
+</head>
+<body>
+
+<!-- ÉCRAN D'ACCUEIL -->
+<div id="menu">
+  <h1>🎣 Chasse Sous-Marine</h1>
+  <p>Prêt à plonger en Tunisie ?</p>
+  <button class="btn" id="play-btn">JOUER</button>
+</div>
+
+<!-- BOUTONS DU JEU -->
+<div id="controls">
+  <div class="ctrl-btn" id="fire-btn">🎯</div>
+  <div class="ctrl-btn" id="up-btn">⬆️</div>
+  <div class="ctrl-btn" id="down-btn">⬇️</div>
+</div>
+
+<!-- MOTEUR 3D (Three.js) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+// ==========================================
+// 1. INITIALISATION DE LA SCÈNE 3D
+// ==========================================
+const scene = new THREE.Scene();
+// La couleur du brouillard (bleu profond sous-marin)
+const waterColor = 0x0a4f6e; 
+scene.background = new THREE.Color(waterColor);
+scene.fog = new THREE.FogExp2(waterColor, 0.03); // Effet de profondeur
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+
+// ==========================================
+// 2. LES LUMIÈRES (Le soleil et l'eau)
+// ==========================================
+// La lumière du soleil
+const sunLight = new THREE.DirectionalLight(0xaaccff, 1.5);
+sunLight.position.set(0, 50, 0);
+scene.add(sunLight);
+
+// La lumière ambiante (l'eau qui éclaire)
+const ambientLight = new THREE.AmbientLight(0x0a4f6e, 1);
+scene.add(ambientLight);
+
+// ==========================================
+// 3. LE JOUEUR ET LA CAMÉRA
+// ==========================================
+const player = {
+  pos: new THREE.Vector3(0, 0, 0), // Position de départ
+  speed: 0.1,
+  isPlaying: false
+};
+
+// ==========================================
+// 4. GESTION DES BOUTONS (Tactile)
+// ==========================================
+document.getElementById('play-btn').addEventListener('click', () => {
+  document.getElementById('menu').style.display = 'none';
+  document.getElementById('controls').style.display = 'block';
+  player.isPlaying = true;
+});
+
+let movingUp = false;
+let movingDown = false;
+
+const upBtn = document.getElementById('up-btn');
+const downBtn = document.getElementById('down-btn');
+
+upBtn.addEventListener('touchstart', (e) => { e.preventDefault(); movingUp = true; });
+upBtn.addEventListener('touchend', (e) => { e.preventDefault(); movingUp = false; });
+
+downBtn.addEventListener('touchstart', (e) => { e.preventDefault(); movingDown = true; });
+downBtn.addEventListener('touchend', (e) => { e.preventDefault(); movingDown = false; });
+
+// ==========================================
+// 5. LA BOUCLE D'ANIMATION (Le cœur du jeu)
+// ==========================================
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const delta = clock.getDelta();
+
+  if (player.isPlaying) {
+    // Gérer les déplacements haut/bas
+    if (movingUp) player.pos.y += player.speed * 5 * delta;
+    if (movingDown) player.pos.y -= player.speed * 5 * delta;
+    
+    // Limiter la profondeur (pour ne pas sortir de l'eau ou tomber à l'infini)
+    if (player.pos.y > 0) player.pos.y = 0; 
+    if (player.pos.y < -20) player.pos.y = -20;
+
+    // La caméra suit le joueur
+    camera.position.copy(player.pos);
+  }
+
+  renderer.render(scene, camera);
+}
+
+// Lancement du jeu
+animate();
+
+// Redimensionnement de l'écran
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+
+</body>
+</html>
