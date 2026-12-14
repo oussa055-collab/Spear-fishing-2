@@ -3,38 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Chasse Sous-Marine - Mahdia</title>
+<title>Chasse Sous-Marine - Tunisie</title>
 <style>
   body { margin: 0; overflow: hidden; background: #021827; font-family: sans-serif; touch-action: none; }
   canvas { display: block; width: 100vw; height: 100vh; }
   
-  /* Interface (HUD) */
-  #hud { position: fixed; inset: 0; pointer-events: none; color: white; text-shadow: 1px 1px 3px black; font-weight: bold; }
+  /* L'ÉCRAN PRINCIPAL (MENU) */
+  #main-menu {
+    position: fixed; inset: 0; background: rgba(2, 24, 39, 0.9);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 20; color: white; text-align: center;
+  }
+  #main-menu h1 { color: #ffd34a; font-size: 26px; margin-bottom: 5px; }
+  #points-display { font-size: 18px; color: #00e5ff; margin-bottom: 20px; font-weight: bold; }
+  
+  .menu-btn {
+    padding: 12px 20px; font-size: 18px; font-weight: bold;
+    border-radius: 10px; border: none; background: #1fb6d8; color: #022;
+    cursor: pointer; width: 250px; margin: 5px;
+  }
+  .menu-btn:active { transform: scale(0.95); }
+  .btn-upgrade { background: #ffd34a; }
+  
+  /* Interface en jeu (HUD) */
+  #hud { position: fixed; inset: 0; pointer-events: none; color: white; text-shadow: 1px 1px 3px black; font-weight: bold; display: none; }
   #oxygen-box { position: absolute; top: 20px; left: 20px; width: 150px; height: 15px; background: rgba(0,0,0,0.5); border: 2px solid white; border-radius: 10px; overflow: hidden; }
   #oxygen-bar { height: 100%; width: 100%; background: #00e5ff; transition: width 0.1s; }
   #depth-text { position: absolute; top: 45px; left: 20px; font-size: 14px; }
   #crosshair { position: absolute; top: 50%; left: 50%; width: 20px; height: 20px; margin: -10px; border: 2px solid rgba(255,255,255,0.6); border-radius: 50%; }
   #crosshair::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; margin: -2px; background: red; border-radius: 50%; }
 
-  /* Boutons tactiles */
-  #controls { position: fixed; inset: 0; pointer-events: none; }
+  /* Boutons en jeu */
+  #controls { position: fixed; inset: 0; pointer-events: none; display: none; }
   .ctrl-btn { position: absolute; border-radius: 50%; background: rgba(255,255,255,0.2); border: 2px solid rgba(255,255,255,0.5); color: white; display: flex; align-items: center; justify-content: center; pointer-events: auto; user-select: none; font-size: 30px; }
   #fire-btn { bottom: 40px; right: 40px; width: 80px; height: 80px; background: rgba(255, 70, 50, 0.5); }
   #up-btn { bottom: 130px; right: 140px; width: 50px; height: 50px; font-size: 20px; }
   #down-btn { bottom: 70px; right: 140px; width: 50px; height: 50px; font-size: 20px; }
-  
-  /* Écran de chargement */
-  #loading { position: fixed; inset: 0; background: #021827; color: white; display: flex; justify-content: center; align-items: center; font-size: 20px; z-index: 100; }
+  #back-btn { position: absolute; top: 20px; right: 20px; background: rgba(255,0,0,0.5); border: 2px solid white; color: white; padding: 10px; border-radius: 10px; pointer-events: auto; font-weight: bold; }
 </style>
 </head>
 <body>
 
-<div id="loading">Plongée en cours... 🌊</div>
+<!-- ÉCRAN PRINCIPAL -->
+<div id="main-menu">
+  <h1>🎣 Chasse Sous-Marine</h1>
+  <div id="points-display">💰 Pièces: <span id="coins">1000</span></div>
+  
+  <button class="menu-btn" id="start-btn">▶️ PLONGER</button>
+  <button class="menu-btn btn-upgrade" id="buy-air-btn">🫁 Souffle (Niv <span id="air-lvl">1</span>) - 200💰</button>
+  <button class="menu-btn btn-upgrade" id="buy-speed-btn">🦵 Palmage (Niv <span id="speed-lvl">1</span>) - 200💰</button>
+</div>
 
+<!-- INTERFACE DE JEU -->
 <div id="hud">
   <div id="oxygen-box"><div id="oxygen-bar"></div></div>
   <div id="depth-text">0.0 m</div>
   <div id="crosshair"></div>
+  <button id="back-btn">❌ Quitter</button>
 </div>
 
 <div id="controls">
@@ -47,10 +72,64 @@
 
 <script>
 // ==========================================
-// MOTEUR 3D - CHASSE SOUS-MARINE MAHDIA
+// VARIABLES DU JEU & AMÉLIORATIONS
 // ==========================================
+let coins = 1000;
+let airLevel = 1;
+let speedLevel = 1;
+let isPlaying = false;
 
-// 1. SCÈNE & CAMÉRA
+// Coût des améliorations
+const upgradeCost = () => 200 * airLevel; 
+
+// Mise à jour de l'affichage du menu
+function updateMenu() {
+    document.getElementById('coins').innerText = coins;
+    document.getElementById('air-lvl').innerText = airLevel;
+    document.getElementById('speed-lvl').innerText = speedLevel;
+}
+
+// Achat Souffle
+document.getElementById('buy-air-btn').addEventListener('click', () => {
+    const cost = 200 * airLevel;
+    if (coins >= cost) {
+        coins -= cost;
+        airLevel++;
+        updateMenu();
+    } else alert("Pas assez de pièces !");
+});
+
+// Achat Vitesse
+document.getElementById('buy-speed-btn').addEventListener('click', () => {
+    const cost = 200 * speedLevel;
+    if (coins >= cost) {
+        coins -= cost;
+        speedLevel++;
+        updateMenu();
+    } else alert("Pas assez de pièces !");
+});
+
+// Démarrer le jeu
+document.getElementById('start-btn').addEventListener('click', () => {
+    document.getElementById('main-menu').style.display = 'none';
+    document.getElementById('hud').style.display = 'block';
+    document.getElementById('controls').style.display = 'block';
+    isPlaying = true;
+    camera.position.set(0, -2, 10); // Réinitialiser la position
+    oxygen = 100;
+});
+
+// Quitter le jeu (retour au menu)
+document.getElementById('back-btn').addEventListener('click', () => {
+    document.getElementById('main-menu').style.display = 'flex';
+    document.getElementById('hud').style.display = 'none';
+    document.getElementById('controls').style.display = 'none';
+    isPlaying = false;
+});
+
+// ==========================================
+// MOTEUR 3D
+// ==========================================
 const scene = new THREE.Scene();
 const waterColor = 0x0a4f6e;
 scene.background = new THREE.Color(waterColor);
@@ -62,82 +141,61 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 document.body.appendChild(renderer.domElement);
 
-// 2. LUMIÈRES (Effet sous-marin)
 const sunLight = new THREE.DirectionalLight(0xaaccff, 1.5);
 sunLight.position.set(0, 50, 20);
 scene.add(sunLight);
 const ambientLight = new THREE.AmbientLight(0x0a4f6e, 1.2);
 scene.add(ambientLight);
 
-// 3. GÉNÉRATION DU TERRAIN (Falaises de Mahdia)
-const terrainGeo = new THREE.PlaneGeometry(200, 200, 60, 60);
-terrainGeo.rotateX(-Math.PI / 2);
-
-const pos = terrainGeo.attributes.position;
+// Terrain (Mahdia par défaut)
+const geo = new THREE.PlaneGeometry(200, 200, 60, 60);
+geo.rotateX(-Math.PI / 2);
+const pos = geo.attributes.position;
 for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
+    const x = pos.getX(i), z = pos.getZ(i);
     let y = 0;
-    // Plus on va vers le large (z négatif), plus c'est profond
     if (z < 0) {
-        y = Math.max(-25, z * 0.6); // Pente abrupte
-        // Bruit pour faire des rochers
+        y = Math.max(-25, z * 0.6);
         y += Math.sin(x * 0.5) * Math.cos(z * 0.3) * 2;
         y += Math.random() * 0.5;
-    } else {
-        y = z * 0.2 + Math.random() * 0.2; // La côte monte
-    }
+    } else { y = z * 0.2 + Math.random() * 0.2; }
     pos.setY(i, y);
 }
-terrainGeo.computeVertexNormals();
+geo.computeVertexNormals();
+const terrainMat = new THREE.MeshStandardMaterial({ color: 0x5c6a5d, roughness: 0.9, flatShading: true });
+const terrainMesh = new THREE.Mesh(geo, terrainMat);
+terrainMesh.position.y = -5;
+scene.add(terrainMesh);
 
-const terrainMat = new THREE.MeshStandardMaterial({
-    color: 0x5c6a5d, // Couleur roche/mousse
-    roughness: 0.9,
-    flatShading: true // Donne un effet rocheux
-});
-const terrain = new THREE.Mesh(terrainGeo, terrainMat);
-terrain.position.y = -5;
-scene.add(terrain);
-
-// 4. LA BOUÉE (Seac Seamate)
+// Bouée
 const buoy = new THREE.Group();
-const buoyBody = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.2, 8, 20), new THREE.MeshStandardMaterial({ color: 0xcc1111, roughness: 0.5 }));
-buoyBody.rotation.x = Math.PI / 2;
-buoy.add(buoyBody);
+const buoyBody = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.2, 8, 20), new THREE.MeshStandardMaterial({ color: 0xcc1111 }));
+buoyBody.rotation.x = Math.PI / 2; buoy.add(buoyBody);
 const buoyFlagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.5), new THREE.MeshStandardMaterial({ color: 0x333333 }));
-buoyFlagPole.position.y = 0.75;
-buoy.add(buoyFlagPole);
+buoyFlagPole.position.y = 0.75; buoy.add(buoyFlagPole);
 const buoyFlag = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.4), new THREE.MeshBasicMaterial({ color: 0xff0000, side: THREE.DoubleSide }));
-buoyFlag.position.set(0, 1.2, 0);
-buoy.add(buoyFlag);
+buoyFlag.position.set(0, 1.2, 0); buoy.add(buoyFlag);
 scene.add(buoy);
 
-// 5. LE FUSIL (Vue FPS)
+// Fusil
 const gunGroup = new THREE.Group();
 const gunBody = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.2), new THREE.MeshStandardMaterial({ color: 0x222222 }));
 gunGroup.add(gunBody);
 const gunHandle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.1), new THREE.MeshStandardMaterial({ color: 0xff5500 }));
-gunHandle.position.set(0, -0.1, 0.4);
-gunHandle.rotation.x = 0.3;
-gunGroup.add(gunHandle);
+gunHandle.position.set(0, -0.1, 0.4); gunHandle.rotation.x = 0.3; gunGroup.add(gunHandle);
 const gunSpear = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.5), new THREE.MeshStandardMaterial({ color: 0xaaaaaa, metalness: 0.8, roughness: 0.2 }));
-gunSpear.rotation.x = Math.PI / 2;
-gunSpear.position.set(0, 0.05, -0.5);
-gunGroup.add(gunSpear);
+gunSpear.rotation.x = Math.PI / 2; gunSpear.position.set(0, 0.05, -0.5); gunGroup.add(gunSpear);
 gunGroup.position.set(0.3, -0.25, -0.5);
 camera.add(gunGroup);
 scene.add(camera);
 
-// 6. LES POISSONS (Simples pour l'instant)
+// Poissons
 const fishes = [];
 const fishGeo = new THREE.ConeGeometry(0.2, 0.6, 5);
 fishGeo.rotateX(Math.PI / 2);
 const fishMat = new THREE.MeshStandardMaterial({ color: 0xc0c0c0, metalness: 0.6, roughness: 0.3 });
-
-for (let i = 0; i < 15; i++) {
+for (let i = 0; i < 20; i++) {
     const fish = new THREE.Mesh(fishGeo, fishMat);
-    // Position aléatoire sous l'eau
     fish.position.set((Math.random() - 0.5) * 40, -5 - Math.random() * 15, -10 - Math.random() * 30);
     fish.userData.speed = 0.05 + Math.random() * 0.05;
     fish.userData.dir = Math.random() > 0.5 ? 1 : -1;
@@ -146,40 +204,32 @@ for (let i = 0; i < 15; i++) {
 }
 
 // ==========================================
-// LOGIQUE DU JEU & CONTRÔLES
+// LOGIQUE & CONTRÔLES
 // ==========================================
 let oxygen = 100;
 let depth = 0;
-let isPlaying = true;
 let movingUp = false, movingDown = false;
-let lookX = 0, lookY = 0; // Pour la rotation de la caméra
+let lookX = 0, lookY = 0;
 
-// Position de départ
-camera.position.set(0, -2, 10);
-
-// Boutons tactiles
 document.getElementById('up-btn').addEventListener('touchstart', (e) => { e.preventDefault(); movingUp = true; });
 document.getElementById('up-btn').addEventListener('touchend', (e) => { e.preventDefault(); movingUp = false; });
 document.getElementById('down-btn').addEventListener('touchstart', (e) => { e.preventDefault(); movingDown = true; });
 document.getElementById('down-btn').addEventListener('touchend', (e) => { e.preventDefault(); movingDown = false; });
 
-// Tir du fusil
 document.getElementById('fire-btn').addEventListener('touchstart', (e) => {
     e.preventDefault();
-    // Animation simple du recul
     gunGroup.position.z = -0.3;
     setTimeout(() => { gunGroup.position.z = -0.5; }, 100);
 });
 
-// Glisser le doigt pour regarder autour
 let touchStartX = 0, touchStartY = 0;
 document.body.addEventListener('touchstart', (e) => {
-    if(e.target.classList.contains('ctrl-btn')) return;
+    if(!isPlaying || e.target.classList.contains('ctrl-btn') || e.target.id === 'back-btn') return;
     touchStartX = e.touches[0].clientX;
     touchStartY = e.touches[0].clientY;
 });
 document.body.addEventListener('touchmove', (e) => {
-    if(e.target.classList.contains('ctrl-btn')) return;
+    if(!isPlaying || e.target.classList.contains('ctrl-btn') || e.target.id === 'back-btn') return;
     const dx = e.touches[0].clientX - touchStartX;
     const dy = e.touches[0].clientY - touchStartY;
     lookX -= dx * 0.005;
@@ -190,7 +240,7 @@ document.body.addEventListener('touchmove', (e) => {
 });
 
 // ==========================================
-// BOUCLE D'ANIMATION
+// ANIMATION
 // ==========================================
 const clock = new THREE.Clock();
 
@@ -198,56 +248,53 @@ function animate() {
     requestAnimationFrame(animate);
     const dt = clock.getDelta();
 
-    // --- Mouvement du joueur ---
-    if (movingUp) camera.position.y += 3 * dt;
-    if (movingDown) camera.position.y -= 3 * dt;
+    if (isPlaying) {
+        // Vitesse de palmage améliorée
+        const speedMult = 3 + (speedLevel * 1.5);
+        
+        if (movingUp) camera.position.y += speedMult * dt;
+        if (movingDown) camera.position.y -= speedMult * dt;
 
-    // Limites (Surface et Fond)
-    if (camera.position.y > 0) camera.position.y = 0;
-    if (camera.position.y < -20) camera.position.y = -20;
+        if (camera.position.y > 0) camera.position.y = 0;
+        if (camera.position.y < -20) camera.position.y = -20;
 
-    // --- Rotation de la caméra ---
-    camera.rotation.order = 'YXZ';
-    camera.rotation.y = lookX;
-    camera.rotation.x = lookY;
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = lookX;
+        camera.rotation.x = lookY;
 
-    // --- Oxygène ---
-    depth = Math.max(0, -camera.position.y);
-    if (camera.position.y > -0.5) {
-        oxygen = Math.min(100, oxygen + 10 * dt); // Remonte à la surface
-    } else {
-        oxygen -= (1 + depth * 0.1) * dt; // Consomme plus en profondeur
+        // Oxygène (le souffle amélioré fait baisser la jauge moins vite)
+        depth = Math.max(0, -camera.position.y);
+        if (camera.position.y > -0.5) {
+            oxygen = Math.min(100, oxygen + 15 * dt); 
+        } else {
+            const consumption = (1 + depth * 0.1) / (1 + (airLevel - 1) * 0.3);
+            oxygen -= consumption * dt;
+        }
+        if (oxygen < 0) oxygen = 0;
+
+        document.getElementById('oxygen-bar').style.width = oxygen + '%';
+        document.getElementById('oxygen-bar').style.background = oxygen < 25 ? 'red' : '#00e5ff';
+        document.getElementById('depth-text').innerText = depth.toFixed(1) + ' m';
+
+        fishes.forEach(fish => {
+            fish.position.x += fish.userData.speed * fish.userData.dir;
+            fish.rotation.y = fish.userData.dir > 0 ? Math.PI/2 : -Math.PI/2;
+            if (fish.position.x > 25) fish.position.x = -25;
+            if (fish.position.x < -25) fish.position.x = 25;
+        });
+
+        buoy.position.x = camera.position.x;
+        buoy.position.z = camera.position.z;
+        buoy.position.y = Math.sin(Date.now() * 0.002) * 0.1;
+        buoy.rotation.y = Date.now() * 0.001;
     }
-    if (oxygen < 0) oxygen = 0;
-
-    // Mise à jour de l'interface
-    document.getElementById('oxygen-bar').style.width = oxygen + '%';
-    document.getElementById('oxygen-bar').style.background = oxygen < 25 ? 'red' : '#00e5ff';
-    document.getElementById('depth-text').innerText = depth.toFixed(1) + ' m';
-
-    // --- Animation des poissons ---
-    fishes.forEach(fish => {
-        fish.position.x += fish.userData.speed * fish.userData.dir;
-        fish.rotation.y = fish.userData.dir > 0 ? Math.PI/2 : -Math.PI/2;
-        // Si le poisson sort de la zone, il revient
-        if (fish.position.x > 25) fish.position.x = -25;
-        if (fish.position.x < -25) fish.position.x = 25;
-    });
-
-    // --- La bouée flotte à la surface et suit le joueur ---
-    buoy.position.x = camera.position.x;
-    buoy.position.z = camera.position.z;
-    buoy.position.y = Math.sin(Date.now() * 0.002) * 0.1;
-    buoy.rotation.y = Date.now() * 0.001;
 
     renderer.render(scene, camera);
 }
 
-// Lancer le jeu
-document.getElementById('loading').style.display = 'none';
+updateMenu();
 animate();
 
-// Redimensionnement
 window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
