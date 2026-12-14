@@ -1,0 +1,35 @@
+name: Build APK
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '18'
+
+    - name: Install Cordova
+      run: npm install -g cordova
+
+    - name: Create Cordova Project
+      run: |
+        cordova create app com.chasse.sousmarine "ChasseSousMarine"
+        cp chasse-vraie.html app/www/index.html
+
+    - name: Build APK
+      run: |
+        cd app
+        cordova platform add android
+        cordova build android
+
+    - name: Upload APK
+      uses: actions/upload-artifact@v3
+      with:
+        name: ChasseSousMarine-APK
+        path: app/platforms/android/app/build/outputs/apk/debug/*.apk
